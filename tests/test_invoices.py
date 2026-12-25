@@ -168,3 +168,16 @@ def test_number_key():
 
 def test_demo_orders_loaded(db):
     assert db.query(PurchaseOrder).count() == 9 and db.query(Invoice).count() == 0
+
+
+def test_agent_cannot_pass_a_stranger_off_as_our_vendor(db):
+    stranger = invoice(vendor_name="Royal Star Enterprises", vendor_gstin="36AAZFR7777T1Z3", po_number=None)
+    result = run(db, stranger, [call("submit_match", vendor_id=1, po_number="PO-1001", lines=[{"invoice_line": 0, "order_line_id": 1}])])
+    assert codes(result) == ["unknown_vendor"]
+    with pytest.raises(ValueError):
+        decide(db, result, True, "Looks fine")
+
+
+def test_known_name_with_a_wrong_gstin_is_a_gstin_problem(db):
+    match = Match(vendor_id=1, po_number="PO-1001", lines=[{"invoice_line": 0, "order_line_id": 1}])
+    assert [i.code for i in check(db, invoice(vendor_gstin="36AABCS1111K1Z9"), match)] == ["gstin_mismatch"]

@@ -5,6 +5,7 @@ Plain code only. The AI never sees or changes these decisions.
 
 import re
 from decimal import ROUND_HALF_UP, Decimal
+from difflib import SequenceMatcher
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -30,6 +31,12 @@ def number_key(number: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", number.upper())
 
 
+def same_company(name: str, vendor: Vendor) -> bool:
+    """True for small differences, such as "Sai Krishna Packaging" and "Sai Krishna Packaging Pvt Ltd"."""
+    short = [re.sub(r"\b(pvt|private|ltd|limited|llp|co|company|and)\b|[^a-z0-9]", "", n.lower()) for n in (name, vendor.name)]
+    return SequenceMatcher(None, *short).ratio() >= 0.75
+
+
 def check(db: Session, data: InvoiceData, match: Match) -> list[Issue]:
     issues: list[Issue] = []
 
@@ -39,6 +46,9 @@ def check(db: Session, data: InvoiceData, match: Match) -> list[Issue]:
     _check_math(data, add)
 
     vendor = db.get(Vendor, match.vendor_id) if match.vendor_id else None
+    # The agent can pick the wrong vendor, so the name or the GSTIN must agree with our record
+    if vendor and number_key(data.vendor_gstin or "") != vendor.gstin and not same_company(data.vendor_name, vendor):
+        vendor = None
     if vendor is None:
         add("unknown_vendor", f"{data.vendor_name} is not an approved vendor.")
         return issues
