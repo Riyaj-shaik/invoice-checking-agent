@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+python-multipart
+sqlalchemy>=2
+psycopg[binary]
+langgraph
+langchain-google-genai
+python-dotenv
+reportlab
