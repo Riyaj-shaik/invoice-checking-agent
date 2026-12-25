@@ -110,8 +110,8 @@ def main():
                 try:
                     result = (run_ai_only if args.ai_only else run_agent)(case, model)
                     break
-                except Exception:
-                    if attempt == 3:
+                except Exception as error:
+                    if attempt == 3 or "daily" in str(error) or "PerDay" in str(error):
                         raise
                     time.sleep(20)
             saved.write_text(json.dumps(result, indent=1), encoding="utf-8")
