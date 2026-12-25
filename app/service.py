@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 class GeminiBusy(Exception):
     """Gemini is over its limit or down. The invoice is fine, so nothing is saved and it can be sent again."""
 
+
 # Problems a person cannot wave through, because paying would be wrong whatever the reason
 BLOCKING = {"duplicate", "unknown_vendor"}
 
@@ -41,8 +42,7 @@ def process(db: Session, filename: str, pdf: bytes, model=None) -> Invoice:
     data, match = result["data"], result.get("match") or Match()
     vendor = db.get(Vendor, match.vendor_id) if match.vendor_id else None
     if vendor:
-        # One invoice per vendor at a time, so two copies uploaded together cannot both pass
-        db.scalar(select(Vendor).where(Vendor.id == vendor.id).with_for_update())
+        _lock(db, vendor.id)
         issues = check(db, data, match)
     else:
         issues = result["issues"]
@@ -61,6 +61,8 @@ def process(db: Session, filename: str, pdf: bytes, model=None) -> Invoice:
 
 def decide(db: Session, invoice: Invoice, approve: bool, note: str) -> None:
     """A person's decision on an invoice that is waiting."""
+    if invoice.vendor_id:
+        _lock(db, invoice.vendor_id)
     db.refresh(invoice, with_for_update=True)
     if invoice.status != "needs_review":
         raise ValueError("This invoice has already been decided.")
@@ -73,6 +75,12 @@ def decide(db: Session, invoice: Invoice, approve: bool, note: str) -> None:
     else:
         invoice.status, invoice.decided_by = "rejected", "person"
     db.commit()
+
+
+def _lock(db, vendor_id):
+    """One invoice per vendor at a time, so two sent together cannot both pass."""
+    db.scalar(select(Vendor).where(Vendor.id == vendor_id).with_for_update())
+    db.expire_all()  # Forget what was read before the wait: another invoice may have changed it
 
 
 def _approve(db, invoice, by):
