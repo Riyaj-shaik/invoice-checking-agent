@@ -145,11 +145,15 @@ def test_unreadable_file_waits_for_a_person(db):
         decide(db, result, approve=True, note="")
 
 
-def test_busy_gemini_saves_nothing(db):
+@pytest.mark.parametrize("error, message", [
+    ("429 RESOURCE_EXHAUSTED GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "in a minute"),
+    ("429 RESOURCE_EXHAUSTED GenerateRequestsPerDayPerProjectPerModel-FreeTier", "tomorrow"),
+])
+def test_busy_gemini_saves_nothing(db, error, message):
     class Busy(FakeGemini):
         def with_structured_output(self, _):
-            raise RuntimeError("429 RESOURCE_EXHAUSTED")
-    with pytest.raises(GeminiBusy):
+            raise RuntimeError(error)
+    with pytest.raises(GeminiBusy, match=message):
         process(db, "a.pdf", b"x", Busy(None))
     assert db.query(Invoice).count() == 0
 

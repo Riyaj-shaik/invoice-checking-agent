@@ -29,6 +29,8 @@ def process(db: Session, filename: str, pdf: bytes, model=None) -> Invoice:
         if "timeout" in type(error).__name__.lower() or any(
             code in str(error) for code in ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE", "504", "DEADLINE_EXCEEDED")
         ):
+            if "PerDay" in str(error):
+                raise GeminiBusy("The free daily AI limit is used up. Please try again tomorrow.") from error
             raise GeminiBusy("The AI service is busy. Please try again in a minute.") from error
         logger.exception("Could not process %s", filename)
         invoice.issues = [{"code": "could_not_read", "message": "This file could not be read. Check it by hand."}]
