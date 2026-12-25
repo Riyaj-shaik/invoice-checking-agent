@@ -36,11 +36,11 @@ def after_reading(monkeypatch, action):
     """Runs the action when an invoice has been read and matched, but not yet saved."""
     real, kept = service.build_graph, []
 
-    def build(db, model):
+    def build(db, workspace_id, model):
         class Graph:
             def invoke(self, state):
                 old = db.query(OrderLine).all()  # Kept in memory, so the session would reuse these values
-                result = real(db, model).invoke(state)
+                result = real(db, workspace_id, model).invoke(state)
                 action(model)
                 kept.append(old)
                 return result
@@ -50,7 +50,7 @@ def after_reading(monkeypatch, action):
 
 def send(sessions, data):
     with sessions() as db:
-        return service.process(db, "a.pdf", b"%PDF", FakeGemini(data))
+        return service.process(db, 1, "a.pdf", b"%PDF", FakeGemini(data))
 
 
 def test_uses_quantities_billed_while_this_invoice_was_being_read(sessions, monkeypatch):

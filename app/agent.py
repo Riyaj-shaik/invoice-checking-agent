@@ -65,10 +65,11 @@ def words(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9.]+", text.lower()))
 
 
-def match_by_code(db: Session, data: InvoiceData) -> Match | None:
+def match_by_code(db: Session, workspace_id: int, data: InvoiceData) -> Match | None:
     """Most invoices name the order and use its exact wording, so no AI is needed to match them."""
-    vendor = db.scalar(select(Vendor).where(Vendor.gstin == number_key(data.vendor_gstin or "")))
-    order = next((o for o in db.scalars(select(PurchaseOrder))
+    vendor = db.scalar(select(Vendor).where(
+        Vendor.workspace_id == workspace_id, Vendor.gstin == number_key(data.vendor_gstin or "")))
+    order = next((o for o in db.scalars(select(PurchaseOrder).where(PurchaseOrder.workspace_id == workspace_id))
                   if data.po_number and number_key(o.number) == number_key(data.po_number)), None)
     if vendor is None or order is None or order.vendor_id != vendor.id:
         return None
@@ -80,16 +81,20 @@ def match_by_code(db: Session, data: InvoiceData) -> Match | None:
                  lines=[LineMatch(invoice_line=i, order_line_id=f) for i, f in enumerate(found)])
 
 
-def make_tools(db: Session):
+def make_tools(db: Session, workspace_id: int):
+    """The tools can only see this visitor's workspace, whatever ids the AI sends."""
+
     @tool
     def list_vendors() -> str:
         """List every approved vendor with its id, name and GSTIN."""
-        return json.dumps([{"id": v.id, "name": v.name, "gstin": v.gstin} for v in db.scalars(select(Vendor))])
+        return json.dumps([{"id": v.id, "name": v.name, "gstin": v.gstin}
+                           for v in db.scalars(select(Vendor).where(Vendor.workspace_id == workspace_id))])
 
     @tool
     def list_orders(vendor_id: int) -> str:
         """List a vendor's purchase orders with the id and description of each line."""
-        orders = db.scalars(select(PurchaseOrder).where(PurchaseOrder.vendor_id == vendor_id))
+        orders = db.scalars(select(PurchaseOrder).where(
+            PurchaseOrder.vendor_id == vendor_id, PurchaseOrder.workspace_id == workspace_id))
         return json.dumps([
             {"po_number": o.number, "open": o.is_open,
              "lines": [{"order_line_id": x.id, "description": x.description} for x in o.lines]}
@@ -103,10 +108,10 @@ def make_tools(db: Session):
     return [list_vendors, list_orders, submit_match]
 
 
-def build_graph(db: Session, model=None):
+def build_graph(db: Session, workspace_id: int, model=None):
     model = model or make_model()
     reader = model.with_structured_output(InvoiceData)
-    tools = {t.name: t for t in make_tools(db)}
+    tools = {t.name: t for t in make_tools(db, workspace_id)}
     chooser = model.bind_tools(list(tools.values()))
 
     def read(state: State):
@@ -115,7 +120,7 @@ def build_graph(db: Session, model=None):
         return {"data": data, "steps": [f"Read invoice {data.invoice_number} from {data.vendor_name}"]}
 
     def match(state: State):
-        found = match_by_code(db, state["data"])
+        found = match_by_code(db, workspace_id, state["data"])
         if found:
             return {"match": found, "steps": state["steps"] + [f"Matched every line to {found.po_number} by exact text"]}
         invoice = state["data"].model_dump(include={"vendor_name", "vendor_gstin", "po_number"})
@@ -145,7 +150,7 @@ def build_graph(db: Session, model=None):
         return {"messages": replies, "steps": steps, "match": submitted}
 
     def run_checks(state: State):
-        issues = check(db, state["data"], state.get("match") or Match())
+        issues = check(db, workspace_id, state["data"], state.get("match") or Match())
         result = f"Found {len(issues)} problem(s)" if issues else "Passed every check"
         return {"issues": issues, "steps": state["steps"] + [result]}
 

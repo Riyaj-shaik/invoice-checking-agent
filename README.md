@@ -26,6 +26,8 @@ PDF -> Gemini reads it -> code looks for an exact match -> checks in plain code 
 - **A vendor cannot bill for more than we received.** Each approval adds to the billed quantity, and the next invoice can only use what is left.
 - **Two copies sent together cannot both pass.** On PostgreSQL, the vendor's row is locked while an invoice is checked and saved.
 - **A person cannot approve a duplicate or an unknown vendor**, and must write a note to approve anything else.
+- **Every visitor gets a private workspace** with their own copy of the orders, and no sign-up. A random key in an HttpOnly cookie opens it; the database stores only the hash. Every query, including the agent's tools, is limited to that workspace.
+- **Uploads are limited** to 20 per visitor and 100 in total in 24 hours. The visitor's address is counted as well, so clearing cookies does not reset the limit.
 - **If Gemini is busy, nothing is saved**, so the same file can be sent again.
 
 ## Run it
@@ -63,7 +65,8 @@ Gemini alone (`--ai-only`) got the same rules and records in one prompt. It appr
 
 ## Limitations
 
-- There is no login yet, so everyone sees the same invoices.
+- A workspace belongs to one browser. Clearing cookies loses it, and unused ones are deleted after 7 days. A real product would need logins and roles.
+- People who share one internet address, such as an office, also share the visitor limit.
 - The evaluation invoices are generated, so they are tidier than real scans.
 - An invoice can use only one purchase order.
 - Quantities are tracked for the whole order line, not for each delivery. A repeated invoice with a new number and a different date or total can pass if enough goods are still unbilled. Linking invoices to delivery receipts would fix this.

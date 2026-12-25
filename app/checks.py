@@ -37,7 +37,15 @@ def same_company(name: str, vendor: Vendor) -> bool:
     return SequenceMatcher(None, *short).ratio() >= 0.75
 
 
-def check(db: Session, data: InvoiceData, match: Match) -> list[Issue]:
+def find_vendor(db: Session, workspace_id: int, vendor_id: int | None) -> Vendor | None:
+    return db.scalar(select(Vendor).where(Vendor.id == vendor_id, Vendor.workspace_id == workspace_id))
+
+
+def find_order(db: Session, workspace_id: int, number: str | None) -> PurchaseOrder | None:
+    return db.scalar(select(PurchaseOrder).where(PurchaseOrder.number == number, PurchaseOrder.workspace_id == workspace_id))
+
+
+def check(db: Session, workspace_id: int, data: InvoiceData, match: Match) -> list[Issue]:
     issues: list[Issue] = []
 
     def add(code, message):
@@ -45,7 +53,7 @@ def check(db: Session, data: InvoiceData, match: Match) -> list[Issue]:
 
     _check_math(data, add)
 
-    vendor = db.get(Vendor, match.vendor_id) if match.vendor_id else None
+    vendor = find_vendor(db, workspace_id, match.vendor_id)
     # The agent can pick the wrong vendor, so the name or the GSTIN must agree with our record
     if vendor and number_key(data.vendor_gstin or "") != vendor.gstin and not same_company(data.vendor_name, vendor):
         vendor = None
@@ -55,7 +63,7 @@ def check(db: Session, data: InvoiceData, match: Match) -> list[Issue]:
 
     _check_vendor(data, vendor, add)
     _check_duplicate(db, data, vendor, add)
-    _check_order(db, data, match, vendor, add)
+    _check_order(data, find_order(db, workspace_id, match.po_number), match, vendor, add)
     if dec(data.total) > AUTO_APPROVE_LIMIT:
         add("over_limit", f"Totals above Rs. {AUTO_APPROVE_LIMIT:,} always need a person.")
     return issues
@@ -93,8 +101,7 @@ def _check_duplicate(db, data, vendor, add):
             return
 
 
-def _check_order(db, data, match, vendor, add):
-    order = db.get(PurchaseOrder, match.po_number) if match.po_number else None
+def _check_order(data, order, match, vendor, add):
     if order is None or order.vendor_id != vendor.id:
         add("no_order", f"No purchase order from {vendor.name} fits this invoice.")
         return

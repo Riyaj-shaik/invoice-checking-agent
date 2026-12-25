@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from app.db import OrderLine, PurchaseOrder, Vendor
+from app.db import OrderLine, PurchaseOrder, Vendor, Workspace
 
 BUYER = {"name": "Deccan Foods Pvt Ltd", "gstin": "36AAACD0000A1Z5", "address": "Banjara Hills, Hyderabad, Telangana"}
 
@@ -32,12 +32,17 @@ ORDERS = [
 ]
 
 
-def load(db: Session) -> None:
-    vendors = [Vendor(name=n, gstin=g, bank_account=b) for n, g, b in VENDORS]
+def load(db: Session, key_hash: str = "demo") -> Workspace:
+    """Creates a workspace with its own copy of the vendors and orders."""
+    workspace = Workspace(key_hash=key_hash)
+    db.add(workspace)
+    db.flush()
+    vendors = [Vendor(workspace_id=workspace.id, name=n, gstin=g, bank_account=b) for n, g, b in VENDORS]
     db.add_all(vendors)
     db.flush()
     for number, vendor, is_open, lines in ORDERS:
-        db.add(PurchaseOrder(number=number, vendor_id=vendors[vendor].id, is_open=is_open, lines=[
+        db.add(PurchaseOrder(workspace_id=workspace.id, number=number, vendor_id=vendors[vendor].id, is_open=is_open, lines=[
             OrderLine(description=d, unit_price=Decimal(p), gst_rate=Decimal(g), received=Decimal(r), billed=Decimal(0))
             for d, p, g, r in lines]))
     db.commit()
+    return workspace

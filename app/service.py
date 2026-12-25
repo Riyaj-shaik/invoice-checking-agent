@@ -6,8 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agent import build_graph
-from app.checks import check, dec, number_key
-from app.db import Invoice, OrderLine, PurchaseOrder, Vendor
+from app.checks import check, dec, find_order, find_vendor, number_key
+from app.db import Invoice, OrderLine, Vendor
 from app.schemas import InvoiceData, Match
 
 logger = logging.getLogger(__name__)
@@ -21,11 +21,11 @@ class GeminiBusy(Exception):
 BLOCKING = {"duplicate", "unknown_vendor"}
 
 
-def process(db: Session, filename: str, pdf: bytes, model=None) -> Invoice:
+def process(db: Session, workspace_id: int, filename: str, pdf: bytes, model=None) -> Invoice:
     """Approves the invoice if every check passes. Anything else waits for a person."""
-    invoice = Invoice(filename=filename, pdf=pdf, status="needs_review")
+    invoice = Invoice(workspace_id=workspace_id, filename=filename, pdf=pdf, status="needs_review")
     try:
-        result = build_graph(db, model).invoke({"pdf": pdf})
+        result = build_graph(db, workspace_id, model).invoke({"pdf": pdf})
     except Exception as error:
         if "timeout" in type(error).__name__.lower() or any(
             code in str(error) for code in ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE", "504", "DEADLINE_EXCEEDED")
@@ -40,10 +40,10 @@ def process(db: Session, filename: str, pdf: bytes, model=None) -> Invoice:
         return invoice
 
     data, match = result["data"], result.get("match") or Match()
-    vendor = db.get(Vendor, match.vendor_id) if match.vendor_id else None
+    vendor = find_vendor(db, workspace_id, match.vendor_id)
     if vendor:
         _lock(db, vendor.id)
-        issues = check(db, data, match)
+        issues = check(db, workspace_id, data, match)
     else:
         issues = result["issues"]
     invoice.vendor_id = vendor.id if vendor else None
@@ -86,7 +86,7 @@ def _lock(db, vendor_id):
 def _approve(db, invoice, by):
     invoice.status, invoice.decided_by = "approved", by
     data, match = InvoiceData(**invoice.data), Match(**invoice.match)
-    order = db.get(PurchaseOrder, match.po_number) if match.po_number else None
+    order = find_order(db, invoice.workspace_id, match.po_number)
     allowed = {line.id for line in order.lines} if order else set()
     for m in match.lines:
         if m.order_line_id in allowed and m.invoice_line < len(data.lines):

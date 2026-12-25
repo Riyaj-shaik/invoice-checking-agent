@@ -42,6 +42,10 @@ export default function App() {
           <p>Checks supplier invoices against purchase orders. People decide the doubtful ones.</p>
         </header>
         <Upload busy={busy !== ''} onFile={(file) => run('Reading and checking the invoice…', () => uploadInvoice(file))} />
+        <p className="private">
+          Only this browser can see your invoices, and they are deleted after 7 days without use. This is a demo: please do not
+          upload real invoices.
+        </p>
         <div className="tabs" role="group" aria-label="Filter invoices">
           <button aria-pressed={!onlyWaiting} onClick={() => setOnlyWaiting(false)}>
             All <span>{invoices?.length ?? 0}</span>

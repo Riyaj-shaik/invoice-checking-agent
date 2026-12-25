@@ -50,7 +50,7 @@ def db(tmp_path):
 
 
 def run(db, data, replies=()):
-    return process(db, "invoice.pdf", b"%PDF", FakeGemini(data, replies))
+    return process(db, 1, "invoice.pdf", b"%PDF", FakeGemini(data, replies))
 
 
 def codes(result):
@@ -115,7 +115,7 @@ def test_agent_can_correct_a_bad_tool_call(db):
     model = FakeGemini(invoice(po_number=None), [
         call("submit_match", vendor_id=1, po_number="PO-1001", lines="all"),
         call("submit_match", vendor_id=1, po_number="PO-1001", lines=[{"invoice_line": 0, "order_line_id": 1}])])
-    assert process(db, "a.pdf", b"%PDF", model).status == "approved"
+    assert process(db, 1, "a.pdf", b"%PDF", model).status == "approved"
     assert "Error" in model.seen[1][-1].content
 
 
@@ -131,7 +131,7 @@ def test_wrong_agent_answers_never_approve(db, reply):
 
 def test_agent_stops_after_too_many_turns(db):
     model = FakeGemini(invoice(po_number=None), [call("list_vendors") for _ in range(20)])
-    assert process(db, "a.pdf", b"%PDF", model).status == "needs_review"
+    assert process(db, 1, "a.pdf", b"%PDF", model).status == "needs_review"
     assert len(model.seen) == 6
 
 
@@ -139,7 +139,7 @@ def test_unreadable_file_waits_for_a_person(db):
     class Broken(FakeGemini):
         def with_structured_output(self, _):
             raise RuntimeError("bad file")
-    result = process(db, "a.pdf", b"x", Broken(None))
+    result = process(db, 1, "a.pdf", b"x", Broken(None))
     assert codes(result) == ["could_not_read"]
     with pytest.raises(ValueError):
         decide(db, result, approve=True, note="")
@@ -154,7 +154,7 @@ def test_busy_gemini_saves_nothing(db, error, message):
         def with_structured_output(self, _):
             raise RuntimeError(error)
     with pytest.raises(GeminiBusy, match=message):
-        process(db, "a.pdf", b"x", Busy(None))
+        process(db, 1, "a.pdf", b"x", Busy(None))
     assert db.query(Invoice).count() == 0
 
 
@@ -163,7 +163,7 @@ def test_closed_order_and_unknown_vendor(db):
     closed = invoice(vendor_gstin="36AAFFN2222L1Z8", bank_account="33445500667788", po_number="PO-1004", line=line,
                      subtotal=180, cgst=16.2, sgst=16.2, total=212.4)
     assert codes(run(db, closed)) == ["order_closed"]
-    assert [i.code for i in check(db, invoice(), Match())] == ["unknown_vendor"]
+    assert [i.code for i in check(db, 1, invoice(), Match())] == ["unknown_vendor"]
 
 
 def test_number_key():
@@ -184,4 +184,4 @@ def test_agent_cannot_pass_a_stranger_off_as_our_vendor(db):
 
 def test_known_name_with_a_wrong_gstin_is_a_gstin_problem(db):
     match = Match(vendor_id=1, po_number="PO-1001", lines=[{"invoice_line": 0, "order_line_id": 1}])
-    assert [i.code for i in check(db, invoice(vendor_gstin="36AABCS1111K1Z9"), match)] == ["gstin_mismatch"]
+    assert [i.code for i in check(db, 1, invoice(vendor_gstin="36AABCS1111K1Z9"), match)] == ["gstin_mismatch"]

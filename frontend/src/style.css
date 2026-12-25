@@ -25,7 +25,7 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .app { display: grid; grid-template-columns: 330px 1fr; height: 100vh; }
 aside { display: flex; flex-direction: column; gap: 16px; padding: 20px; border-right: 1px solid var(--line); background: var(--card); overflow-y: auto; }
 h1 { font-size: 19px; color: var(--brand); }
-aside header p, small, .samples span, .drop span { color: var(--soft); font-size: 13px; }
+aside header p, .private, small, .samples span, .drop span { color: var(--soft); font-size: 13px; }
 
 .drop { display: flex; flex-direction: column; align-items: center; padding: 18px; border: 2px dashed var(--line); border-radius: 12px; cursor: pointer; text-align: center; transition: border-color 0.15s, background 0.15s; }
 .drop:hover, .drop.over, .drop:focus-within { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 7%, transparent); }

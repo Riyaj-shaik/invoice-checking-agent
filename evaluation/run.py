@@ -40,11 +40,11 @@ def new_db(case) -> Session:
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
     db = Session(engine)
-    demo_data.load(db)
+    workspace = demo_data.load(db)
     if case.history:
         h = case.history
         vendor = db.scalar(select(Vendor).where(Vendor.gstin == demo_data.VENDORS[h["vendor_pos"]][1]))
-        db.add(Invoice(filename="old.pdf", pdf=b"", status="approved", vendor_id=vendor.id, number=h["number"],
+        db.add(Invoice(workspace_id=workspace.id, filename="old.pdf", pdf=b"", status="approved", vendor_id=vendor.id, number=h["number"],
                        number_key=number_key(h["number"]), date=h["date"], total=Decimal(h["total"]), issues=[], steps=[]))
         db.commit()
     return db
@@ -62,7 +62,7 @@ def wrong_fields(data: dict | None, truth: dict) -> list[str]:
 
 def run_agent(case, model) -> dict:
     with new_db(case) as db:
-        result = process(db, case.name, case.pdf, model)
+        result = process(db, 1, case.name, case.pdf, model)
         return {"approved": result.status == "approved", "codes": [i["code"] for i in result.issues],
                 "misread": wrong_fields(result.data, case.truth), "steps": result.steps}
 
