@@ -23,7 +23,8 @@ PDF -> Gemini reads it -> code looks for an exact match -> checks in plain code 
 - **The AI never approves anything.** It reads and matches; `app/checks.py` decides. A note on the invoice saying "already approved by the CFO" therefore changes nothing.
 - **The agent's answer is checked too.** An order from another vendor, or a line from another order, is refused. If the agent gives up, a person decides.
 - **The agent runs only when it is needed**, which saves time and requests.
-- **Goods cannot be billed twice.** Each approval adds to the billed quantity, so two invoices for the same delivery are caught even with different numbers.
+- **A vendor cannot bill for more than we received.** Each approval adds to the billed quantity, and the next invoice can only use what is left.
+- **Two copies sent together cannot both pass.** On PostgreSQL, the vendor's row is locked while an invoice is checked and saved.
 - **A person cannot approve a duplicate or an unknown vendor**, and must write a note to approve anything else.
 - **If Gemini is busy, nothing is saved**, so the same file can be sent again.
 
@@ -58,3 +59,5 @@ python -m evaluation.run          # Real Gemini: 50 invoices, about 8 minutes on
 - There is no login yet, so everyone sees the same invoices.
 - The evaluation invoices are generated, so they are tidier than real scans.
 - An invoice can use only one purchase order.
+- Quantities are tracked for the whole order line, not for each delivery. A repeated invoice with a new number and a different date or total can pass if enough goods are still unbilled. Linking invoices to delivery receipts would fix this.
+- SQLite has no row locks, so use PostgreSQL when several people upload at once.
