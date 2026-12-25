@@ -52,7 +52,14 @@ cd frontend && npm test
 python -m evaluation.run          # Real Gemini: 50 invoices, about 8 minutes on the free plan
 ```
 
-`evaluation/make_invoices.py` makes 20 correct invoices and 30 with one planted problem each.
+`evaluation/make_invoices.py` makes 20 correct invoices and 30 with one planted problem each. Set 1 was used while building. Set 2 (`--seed 2`) was not, so its results are the ones to trust:
+
+| 50 unseen invoices | This app | Gemini deciding alone |
+|---|---|---|
+| Bad invoices stopped | 30 of 30 | 28 of 30 |
+| Correct invoices approved | 20 of 20 | 15 of 20 |
+
+Gemini alone (`--ai-only`) got the same rules and records in one prompt. It approved a wrong total and a wrong GSTIN, and rejected correct invoices, for example by mixing up the state rules for GST. This is one run with `gemini-3.5-flash-lite`; results can vary between runs and models.
 
 ## Limitations
 
